@@ -22,7 +22,7 @@ async def async_register_frontend(hass):
                 "sigen-hybrid-status.js",
                 "sigen-hybrid-presets.js",
                 "sigen-hybrid-strategies.js",
-                "sigen-hybrid-navigation.js",
+                "sigen-hybrid-navigation.js", "sigen-hybrid-totals.js",
                 "sigen-hybrid-details.js",
                 "sigen-hybrid-charts.js",
                 "sigen-hybrid-settings.js",

@@ -2,6 +2,8 @@
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .const import CLOUD_REGIONS
+
 # Upstream sigenergy-cloud's HA adapter documents this compatibility header:
 # https://github.com/solidfox/homeassistant-sigenergy-cloud/blob/main/custom_components/sigenergy/const.py
 CLOUD_USER_AGENT = "homeassistant-sigenergy/0.1.2"
@@ -24,7 +26,7 @@ class CloudSession:
     """Add the cloud gateway header per request, preserving HA's shared session."""
 
     def __init__(self, session, *, region=None, gate=None):
-        if region is not None and region not in ("eu", "us", "apac", "cn"):
+        if region is not None and region not in CLOUD_REGIONS:
             raise ValueError("Unsupported cloud region")
         self._session = session
         self.gate = gate

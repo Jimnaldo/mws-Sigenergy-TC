@@ -18,6 +18,37 @@ class Description:
     name: str
     unit: str | None = None
     device_class: str | None = None
+    state_class: str | None = None
+
+
+# Optional read-only monitoring details, grouped by the Modbus device that owns
+# them. A group is only created when that device's unit is known.
+DETAIL_DESCRIPTIONS = {
+    "plant": (
+        Description("battery_soh", "Battery state of health", "%"),
+        Description("battery_cell_temperature", "Battery average cell temperature", "°C", "temperature"),
+        Description("plant_alarms", "Plant alarms"),
+    ),
+    "inverter": (
+        Description("pv1_voltage", "PV1 voltage", "V", "voltage"),
+        Description("pv1_current", "PV1 current", "A", "current"),
+        Description("pv1_power", "PV1 power", "kW", "power"),
+        Description("pv2_voltage", "PV2 voltage", "V", "voltage"),
+        Description("pv2_current", "PV2 current", "A", "current"),
+        Description("pv2_power", "PV2 power", "kW", "power"),
+        Description("inverter_temperature", "Inverter internal temperature", "°C", "temperature"),
+        Description("inverter_alarms", "Inverter alarms"),
+    ),
+    "dc": (
+        Description("dc_vehicle_voltage", "DC vehicle battery voltage", "V", "voltage"),
+        Description("dc_charging_current", "DC charging current", "A", "current"),
+        Description("dc_vehicle_soc", "DC vehicle state of charge", "%", "battery"),
+        Description("dc_session_energy", "DC session energy", "kWh", "energy", "total_increasing"),
+        Description("dc_session_duration", "DC session duration", "min", "duration"),
+    ),
+    "ac": (Description("ac_charger_alarms", "AC charger alarms"),),
+}
+ALARM_KEYS = ("plant_alarms", "inverter_alarms", "ac_charger_alarms")
 
 
 DESCRIPTIONS = (
@@ -71,10 +102,18 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([SigenSensor(entry.runtime_data, entry, description) for description in DESCRIPTIONS if description.key not in charger_keys])
     known_modules = set()
     known_chargers = set()
+    known_details = set()
 
     def add_modules():
         additions = []
-        units = getattr(entry.runtime_data.local, "charger_units", {})
+        local = entry.runtime_data.local
+        units = getattr(local, "charger_units", {})
+        detail_units = {"plant": local if local is not None else None,
+                        "inverter": getattr(local, "inverter_unit", None), **units}
+        for group, descriptions in DETAIL_DESCRIPTIONS.items():
+            if detail_units.get(group) is not None and group not in known_details:
+                known_details.add(group)
+                additions.extend(SigenSensor(entry.runtime_data, entry, desc) for desc in descriptions)
         inventory = entry.runtime_data.cloud_data.get("device_inventory", [])
         for kind in ("ac", "dc"):
             installed = units.get(kind) is not None or any(row.get("type") == kind and row.get("installed") is True for row in inventory)
@@ -186,7 +225,9 @@ class SigenSensor(CoordinatorEntity, SensorEntity):
         self._attr_name = description.name
         self._attr_native_unit_of_measurement = description.unit
         self._attr_device_class = description.device_class
-        if description.unit is not None:
+        if description.state_class is not None:
+            self._attr_state_class = description.state_class
+        elif description.unit is not None:
             self._attr_state_class = (
                 None
                 if description.key in ("forecast_today", "forecast_tomorrow")
@@ -397,4 +438,8 @@ class SigenSensor(CoordinatorEntity, SensorEntity):
                     if key in ("preset", "main_display", "appearance", "charts")
                 },
             }
+        if self.description.key in ALARM_KEYS and observed:
+            detail = getattr(self.coordinator.data, "details", {}).get(f"{self.description.key}_detail", {})
+            return {**observed, "alarm_words": detail.get("words", {}), "active_alarms": detail.get("active", []),
+                    "all_alarm_words_read": detail.get("complete", False)}
         return observed or None

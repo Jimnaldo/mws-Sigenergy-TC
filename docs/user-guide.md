@@ -2,7 +2,7 @@
 
 ## Install and place the dashboard
 
-1. Follow the [installation guide](installation.md) to add the custom HACS repository or use the manual ZIP. Restart Home Assistant before adding the integration.
+1. Follow the [installation guide](installation.md) to install from the Marketplace catalogue (HACS on older HA) or use the manual ZIP. Restart Home Assistant before adding the integration.
 2. Choose Modbus, mySigen Cloud or both. Check the connection indicators and verify the detected plant and devices against mySigen.
 3. Select your weather entity and optionally configure [solar forecasts](installation.md#forecasts). When averaging two forecasts, use providers configured for the same array.
 4. Use **Configure → Add to dashboard** to place TC on an existing page, in a compatible custom Solar menu, or on a separate dashboard you create in HA. To build your own layout, choose individual cards and charts. [Placement and layout](dashboard-embedding.md) · [Card catalogue](cards.md)
@@ -18,6 +18,16 @@
 | Settings | Set appearance and cards, manage forecasts, connections and supported owner settings. |
 
 A dash means the value is unavailable. A zero can be a valid measurement. Modbus keeps supplying local readings when an independently configured Cloud connection is temporarily unavailable. Features that need Cloud recover when that connection returns. [Capability matrix](compatibility.md)
+
+## Historical energy totals
+
+Open **Energy → Energy statistics**. Select a date and **Day, Week, Month, Year or Lifetime**. The selected date chooses its containing calendar period in the configured plant/HA timezone; weeks respect the configured week start. Lifetime covers all available measured years and does not use the date field.
+
+Today uses live daily counters. Historical periods use measured mySigen energy buckets, with local Recorder cumulative-energy statistics as a fallback. Lifetime prefers plant-aligned native cumulative counters. The **Energy Produced** Month and Year tiles load the corresponding recorded totals automatically. A Cloud-only Lifetime total can use measured annual history.
+
+The flow's **Home** excludes separately displayed AC/DC charging. The existing live Home energy tile uses the plant load counter, which includes charging on Modbus. Ribbons show estimated allocation between measured totals; they are not separately measured routes.
+
+Current periods show energy so far. Reports can update at different times: open Cloud periods are cached for up to 15 minutes; completed periods for up to 24 hours. **Recorded from** identifies Cloud coverage starting after the selected period began. A dash means that the required measured buckets are missing, not zero consumption. Recorder fallback requires the preceding baseline and every day in the range; it cannot reconstruct time before recording began. TC does not write fabricated history into HA.
 
 ## Battery and grid controls
 

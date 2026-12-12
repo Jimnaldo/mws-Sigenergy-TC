@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.2.16 — Public Beta
+
+- Add read-only Modbus monitoring sensors: PV1/PV2 string voltage, current and power, inverter internal temperature, battery state of health and average cell temperature, plant/inverter/AC charger alarm summaries, and DC charger session details (vehicle voltage and SoC, charging current, session energy and duration).
+- Each optional block is read separately on the existing paced connection. A rejected or unsupported block never affects power, SoC, energy counters or control. No new write registers.
+- Keep charger and inverter unit IDs learned from an existing Sigenergy Local Modbus configuration, so TC keeps charger and detail readings after that integration is disabled or removed. The local-control inverter setting is never changed by this.
+- The TC card discovers the new PV string, temperature and health sensors automatically.
+
+See the [0.2.16 release notes](docs/release-0.2.16.md).
+
+## 0.2.15 — Public Beta
+
+- Load historical Energy statistics for Day, Week, Month, Year and Lifetime, plus Month/Year production tiles and a Cloud Lifetime fallback.
+- Use measured Cloud energy buckets and verified Recorder cumulative changes, with calendar-safe boundaries, explicit commissioning coverage and no invented zeroes or power-sample totals.
+- Separate native Home load from charger energy in the flow, preserve existing live tiles and cumulative mappings, and guard caching, date changes, links and scroll position.
+
+See the [0.2.15 release notes](docs/release-0.2.15.md).
+
+## 0.2.14 — Public Beta
+
+- Add Australia / New Zealand (AU/NZ, `aus`) to setup, Cloud configuration, reauthentication and all Cloud client/control region validation. Use the separate AUS API and matching request context.
+- Preserve saved region values and configuration. APAC accounts are not automatically moved; reauthentication still rejects a different plant.
+- Pin sigenergy-cloud 0.1.8 for AUS support without widening existing manual-control duration limits.
+- Document how to correct a previously selected APAC region while retaining existing entries and dashboards.
+
+See the [0.2.14 release notes](docs/release-0.2.14.md).
+
+## 0.2.13 — Public Beta
+
+- Require explicit confirmation before the in-card dashboard installer replaces an occupied custom menu. Changing destination clears confirmation; existing dashboard concurrency checks and backups remain.
+- Restrict native network details to administrators before any Cloud or cache access. Filter short `pwd` credential aliases recursively.
+- Lead installation with Marketplace catalogue search after acceptance. Update the native badge, older-HACS compatibility, updates, forecast setup and custom-repository fallback instructions.
+
+See the [0.2.13 release notes](docs/release-0.2.13.md).
+
+## 0.2.12 — Public Beta
+
+- Resolve the planning preview timezone with Home Assistant's async timezone helper before constructing a tariff plan. Reuse the resolved timezone for every price lookup, avoiding timezone-file reads on the event loop.
+- Reject unknown timezone names through the existing plan-validation response. Add cold-zone, daylight-saving and invalid-input regression coverage.
+
+See the [0.2.12 release notes](docs/release-0.2.12.md).
+
+## 0.2.11 — Public Beta
+
+- Recover Modbus monitoring after an initial connection failure or a dropped TCP connection. Reconnect attempts are paced and uncertain writes are never replayed.
+- Refresh Cloud battery capacity and device topology every 15 minutes through the existing account session. Newly discovered modules are added automatically with their own identities.
+- Use one-minute Cloud telemetry while local Modbus is unavailable, returning to the normal Cloud interval when local readings recover. Detailed reads and provider cooldowns retain their existing limits.
+- Rename the artwork inventory so HACS catalogue validation finds exactly one integration manifest. Add a packaging regression check.
+
+See the [0.2.11 release notes](docs/release-0.2.11.md).
+
 ## 0.2.10 — Public Beta
 
 - Use fresh charger status to disable Start while charging and Stop while idle. Keep Stop available for a waiting session accepted by TC.

@@ -76,6 +76,61 @@ ENERGY_REGISTERS = {
     "grid_export_lifetime": Register(30220, 4, 100),
     "ac_plant_lifetime": Register(30232, 4, 100),
 }
+# Optional read-only monitoring details (same absolute addresses, gains and
+# signedness as upstream). Each entry is one documented contiguous block that is
+# read on its own; a missing or rejected block never affects control telemetry.
+# Device "plant" is unit 247, "inverter" the primary inverter unit, and "ac"/"dc"
+# the charger units already used for charger state. A None key skips a word.
+DETAIL_BLOCKS = (
+    ("plant", 30027, (("plant_alarm_1", Register(30027)), ("plant_alarm_2", Register(30028)),
+                      ("plant_alarm_3", Register(30029)), ("plant_alarm_4", Register(30030)))),
+    ("plant", 30072, (("plant_alarm_5", Register(30072)),)),
+    ("plant", 30087, (("battery_soh", Register(30087, 1, 10)),)),
+    ("plant", 30280, (("plant_alarm_6", Register(30280)), ("plant_alarm_7", Register(30281)))),
+    ("plant", 30286, (("battery_cell_temperature", Register(30286, 1, 10, True)),)),
+    ("inverter", 30605, tuple((f"inverter_alarm_{n}", Register(30604 + n)) for n in range(1, 6))),
+    ("inverter", 31003, (("inverter_temperature", Register(31003, 1, 10, True)),)),
+    ("inverter", 31027, (("pv1_voltage", Register(31027, 1, 10, True)), ("pv1_current", Register(31028, 1, 100, True)),
+                         ("pv2_voltage", Register(31029, 1, 10, True)), ("pv2_current", Register(31030, 1, 100, True)))),
+    ("dc", 31500, (("dc_vehicle_voltage", Register(31500, 1, 10)), ("dc_charging_current", Register(31501, 1, 10)),
+                   (None, Register(31502, 2)), ("dc_vehicle_soc", Register(31504, 1, 10)),
+                   ("dc_session_energy", Register(31505, 2, 100)), ("dc_session_duration", Register(31507, 2)))),
+    ("ac", 32012, (("ac_alarm_1", Register(32012)), ("ac_alarm_2", Register(32013)), ("ac_alarm_3", Register(32014)))),
+)
+ALARM_GROUPS = {
+    "plant_alarms": tuple(f"plant_alarm_{n}" for n in range(1, 8)),
+    "inverter_alarms": tuple(f"inverter_alarm_{n}" for n in range(1, 6)),
+    "ac_charger_alarms": ("ac_alarm_1", "ac_alarm_2", "ac_alarm_3"),
+}
+# Published AC charger alarm bits (upstream appendix); other bits stay numeric.
+AC_CHARGER_ALARM_BITS = {
+    "ac_alarm_1": ("Grid overvoltage", "Grid undervoltage", "Overload", "Short circuit", "Charging output overcurrent",
+                   "Leak current out of limit", "Grounding fault", "Abnormal phase sequence of grid wiring"),
+    "ac_alarm_2": ("Leak current detection circuit fault", "Relay stuck", "Pilot circuit fault",
+                   "Auxiliary power supply module fault", "Electric lock fault", "Lamp panel communication fault"),
+    "ac_alarm_3": ("Too high internal temperature", "Charging cable fault", "Meter communication fault"),
+}
+
+
+def alarm_summary(values):
+    """Active-bit count per group plus raw words; an incomplete group stays unknown."""
+    result = {}
+    for group, keys in ALARM_GROUPS.items():
+        if not any(key in values for key in keys):
+            continue
+        words = {key: int(values[key]) for key in keys if key in values}
+        active = [
+            (AC_CHARGER_ALARM_BITS.get(key, ()) + (None,) * 16)[bit] or f"{key} bit {bit}"
+            for key, word in words.items()
+            for bit in range(16)
+            if word >> bit & 1
+        ]
+        result[group] = len(active)
+        result[f"{group}_detail"] = {"words": {key: f"0x{word:04X}" for key, word in words.items()}, "active": active,
+                                     "complete": len(words) == len(keys)}
+    return result
+
+
 # Grid-code, protection and installer credentials are never writable here.
 REMOTE_MODES = {"hold": 1, "self_consumption": 2, "charge": 4, "discharge": 5}
 

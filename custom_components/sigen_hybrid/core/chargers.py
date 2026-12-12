@@ -39,3 +39,40 @@ def configured_units(data, peers=()):
         if len(candidates) == 1:
             result[kind] = candidates.pop()
     return result
+
+
+def monitoring_inverter_unit(data, peers=()):
+    """Read-only inverter unit for monitoring details; never enables local control.
+
+    Prefer the configured control unit, then a previously stored monitoring unit,
+    then one unambiguous inverter on this endpoint from an existing configuration.
+    """
+    for key in ("inverter_unit_id", "monitoring_inverter_unit_id"):
+        unit = data.get(key)
+        if type(unit) is int and 1 <= unit <= 246:
+            return unit
+    endpoint = (str(data.get("host", "")).strip().lower(), data.get("port", 502))
+    candidates = set()
+    for peer in peers:
+        connection = peer.get("plant_connection", {})
+        if (str(connection.get("host", "")).strip().lower(), connection.get("port", 502)) != endpoint:
+            continue
+        rows = peer.get("inverter_connections", {})
+        for row in rows.values() if isinstance(rows, dict) else ():
+            if isinstance(row, dict) and (str(row.get("host", "")).strip().lower(), row.get("port", 502)) == endpoint:
+                unit = row.get("slave_id")
+                if type(unit) is int and 1 <= unit <= 246:
+                    candidates.add(unit)
+    return candidates.pop() if len(candidates) == 1 else None
+
+
+def units_to_persist(data, charger_units, inverter_unit):
+    """Store units learned from another configuration so they survive its removal.
+
+    Only empty keys are filled; the control unit key is never written here.
+    """
+    updates = {f"{kind}_charger_unit_id": unit for kind, unit in charger_units.items()
+               if unit is not None and data.get(f"{kind}_charger_unit_id") is None}
+    if inverter_unit is not None and data.get("inverter_unit_id") is None and data.get("monitoring_inverter_unit_id") is None:
+        updates["monitoring_inverter_unit_id"] = inverter_unit
+    return updates

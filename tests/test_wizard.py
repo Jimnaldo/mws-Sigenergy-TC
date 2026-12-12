@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 import voluptuous as vol
 
+from custom_components.sigen_hybrid.const import CLOUD_REGIONS
 from custom_components.sigen_hybrid.core.connections import enabled_connections
 from custom_components.sigen_hybrid.core.errors import AuthenticationError, CloudLoginFailure, TransportError
 from custom_components.sigen_hybrid.core.models import SafetyLimits
@@ -83,6 +84,7 @@ def wizard(login=discovered_station, *, options=False):
         "CloudLoginFailure": CloudLoginFailure,
         "SafetyLimits": SafetyLimits,
         "DOMAIN": "sigen_hybrid",
+        "CLOUD_REGIONS": CLOUD_REGIONS,
         "vol": vol,
         "selector": SelectorDouble(),
         "provider_entries": lambda hass, provider: [],
@@ -322,6 +324,41 @@ async def test_cloud_options_discovers_identity_without_manual_id():
     assert result["type"] == "create_entry"
     assert result["data"]["cloud"]["station_id"] == "discovered-station"
     assert result["data"]["dashboard"]["preset"] == "flow"
+
+
+@pytest.mark.parametrize("region", ["aus", "eu", "us", "apac", "cn"])
+@pytest.mark.parametrize("options", [False, True])
+async def test_region_selection_routes_setup_and_options_without_losing_siblings(region, options):
+    calls = []
+
+    async def login(hass, credentials):
+        calls.append(credentials)
+        return "42"
+
+    flow = wizard(login, options=options)
+    if options:
+        before = {"dashboard": {"preset": "flow"}, "cloud": {"region": region}, "forecast": {"provider": "existing"}, "control": {"enabled": False}}
+        flow.config_entry = SimpleNamespace(data={"host": "plant.invalid"}, options=before)
+        step = flow.async_step_cloud
+    else:
+        await flow.async_step_connections({"modbus": False, "cloud": True})
+        step = flow.async_step_wizard_cloud
+    form = await step()
+    region_key = next(key for key in form["data_schema"].schema if str(key) == "region")
+    selector = form["data_schema"].schema[region_key]
+    assert {item["value"]: item["label"] for item in selector["options"]}["aus"] == "Australia / New Zealand (AU/NZ)"
+    if options:
+        assert region_key.default() == region
+    with pytest.raises(vol.Invalid):
+        selector("aus\r\nInjected: header")
+    supplied = {"enable": True, "region": region, "username": "owner@example.invalid", "password": "synthetic", "unofficial_opt_in": True}
+    result = await step(supplied)
+    saved = result["data"] if options else flow._pending_options
+    assert saved["cloud"]["region"] == calls[0]["region"] == region
+    assert saved["cloud"]["station_id"] == "42"
+    if options:
+        assert saved["dashboard"] == before["dashboard"] and saved["forecast"] == before["forecast"]
+        assert saved["control"] == {"enabled": False} and flow.config_entry.options is before
 
 
 @pytest.mark.asyncio

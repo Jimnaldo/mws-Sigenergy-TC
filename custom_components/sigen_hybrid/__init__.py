@@ -13,6 +13,7 @@ from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 from pymodbus.client import AsyncModbusTcpClient
 
 from .cloud_client import async_create_cloud_client
@@ -139,7 +140,11 @@ async def async_setup(hass, config):
             raise HomeAssistantError("Fresh local telemetry is required")
         now = utcnow()
         try:
-            tariff = TariffPlan.from_dict(json.loads(call.data["tariff_json"]))
+            tariff_data = json.loads(call.data["tariff_json"])
+            zone = await dt_util.async_get_time_zone(tariff_data["timezone"])
+            if zone is None:
+                raise ValueError("Invalid tariff timezone")
+            tariff = TariffPlan.from_dict(tariff_data, zone=zone)
             forecast_options = runtime.entry.options.get("forecast", {})
             forecast_data = await async_forecast(hass, forecast_options, now)
             if not forecast_data.get("available"):
@@ -240,10 +245,15 @@ async def async_setup_entry(hass, entry):
     competing = any(e.state is ConfigEntryState.LOADED for e in hass.config_entries.async_entries("sigen"))
     if enabled["modbus"] and (not competing or entry.data.get("shared_read_only") or entry.data.get("allow_shared_writes")) and entry.data.get("host"):
         client = AsyncModbusTcpClient(entry.data["host"], port=entry.data["port"], timeout=5, retries=0)
-        from .core.chargers import configured_units
+        from .core.chargers import configured_units, monitoring_inverter_unit, units_to_persist
         peers = [e.data for e in hass.config_entries.async_entries("sigen") if e.disabled_by is None]
+        charger_units = configured_units(entry.data, peers)
+        inverter_unit = monitoring_inverter_unit(entry.data, peers)
+        if learned := units_to_persist(entry.data, charger_units, inverter_unit):
+            # Before the update listener exists, so this cannot trigger a reload.
+            hass.config_entries.async_update_entry(entry, data={**entry.data, **learned})
         local = ModbusTransport(client, read_only=entry.data.get("shared_read_only", False),
-                                charger_units=configured_units(entry.data, peers))
+                                charger_units=charger_units, inverter_unit=inverter_unit)
         try:
             await client.connect()
         except Exception:

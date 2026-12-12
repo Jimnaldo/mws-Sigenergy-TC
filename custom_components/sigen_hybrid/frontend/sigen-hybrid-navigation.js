@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { renderDeviceDetail, solarStringSeries, DETAIL_STYLE } from './sigen-hybrid-details.js?v=0.2.10';
-import { presetTarget, renderPreset, PRESET_STYLE } from './sigen-hybrid-presets.js?v=0.2.10';
-import { bindNativeStrategies } from './sigen-hybrid-strategies.js?v=0.2.10';
-import { renderSettingsDetail, collectSettings, SETTINGS_STYLE, SETTINGS_ROUTES, CHART_CHOICES, DEFAULT_CHART_SELECTION, DISPLAY_MODULES, DISPLAY_PRESETS, HOMEPAGE_APPEARANCES, HOMEPAGE_BACKGROUNDS, homepageBackground, displayDefaults, encodeChargerScheduleId, decodeChargerScheduleId, bindTariffEditor, bindStrategyEditor, OPERATING_MODES, observedOperatingMode, renderOverviewModeControl, strategyExportEligibility } from './sigen-hybrid-settings.js?v=0.2.10';
-import { periodRange, dateAt, shiftDate, toCSV, preserveChartScroll } from './sigen-hybrid-charts.js?v=0.2.10';
-import { renderSummaryWidget, renderSummaryDetail, WIDGET_ROUTES, WIDGET_STYLE } from './sigen-hybrid-widgets.js?v=0.2.10';
-import { ENERGY_ROUTES, renderEnergyProfile, ENERGY_STYLE, ownerSettingTarget, renderOwnerSetting, collectOwnerSetting, bindOwnerSettingForm } from './sigen-hybrid-energy.js?v=0.2.10';
-import { renderChargingEnergy, renderTodayEnergy, renderBatteryLevel, renderMobilePower, renderChargerControls } from './sigen-hybrid-overview.js?v=0.2.10';
-import { modeChoices, selectedMode, nativeModeChoices } from './sigen-hybrid-settings.js?v=0.2.10';
+import { renderDeviceDetail, solarStringSeries, DETAIL_STYLE } from './sigen-hybrid-details.js?v=0.2.16';
+import { presetTarget, renderPreset, PRESET_STYLE } from './sigen-hybrid-presets.js?v=0.2.16';
+import { bindNativeStrategies } from './sigen-hybrid-strategies.js?v=0.2.16';
+import { renderSettingsDetail, collectSettings, SETTINGS_STYLE, SETTINGS_ROUTES, CHART_CHOICES, DEFAULT_CHART_SELECTION, DISPLAY_MODULES, DISPLAY_PRESETS, HOMEPAGE_APPEARANCES, HOMEPAGE_BACKGROUNDS, homepageBackground, displayDefaults, encodeChargerScheduleId, decodeChargerScheduleId, bindTariffEditor, bindStrategyEditor, OPERATING_MODES, observedOperatingMode, renderOverviewModeControl, strategyExportEligibility } from './sigen-hybrid-settings.js?v=0.2.16';
+import { periodRange, dateAt, shiftDate, toCSV, preserveChartScroll } from './sigen-hybrid-charts.js?v=0.2.16';
+import { renderSummaryWidget, renderSummaryDetail, WIDGET_ROUTES, WIDGET_STYLE } from './sigen-hybrid-widgets.js?v=0.2.16';
+import { ENERGY_ROUTES, renderEnergyProfile, ENERGY_STYLE, ownerSettingTarget, renderOwnerSetting, collectOwnerSetting, bindOwnerSettingForm } from './sigen-hybrid-energy.js?v=0.2.16';
+import { renderChargingEnergy, renderTodayEnergy, renderBatteryLevel, renderMobilePower, renderChargerControls } from './sigen-hybrid-overview.js?v=0.2.16';
+import { modeChoices, selectedMode, nativeModeChoices } from './sigen-hybrid-settings.js?v=0.2.16';
+import { ENERGY_COUNTERS, totalsSelection, loadEnergyTotals, separateHome } from './sigen-hybrid-totals.js?v=0.2.16';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 
@@ -179,17 +180,19 @@ export function withServiceNavigation(content,active='overview'){
 }
 // A charger's own lifetime may predate this plant. Only aligned plant counters
 // belong in the plant-wide lifetime balance.
-const ENERGY_COUNTERS={solar_today:'solar_lifetime',home_today:'home_lifetime',battery_charge_today:'battery_charge_lifetime',battery_discharge_today:'battery_discharge_lifetime',grid_import_today:'grid_import_lifetime',grid_export_today:'grid_export_lifetime',ac_today:'ac_plant_lifetime',dc_today:'dc_plant_lifetime',dc_discharge_today:'dc_discharge_lifetime'};
 export function statisticsValues(card,period='day',date){
   const timezone=card._config?.timezone??card._hass?.config?.time_zone??'UTC',today=dateAt(card._now(),timezone),selectedDate=date??today;
   let periodDate=selectedDate;
   if(period==='week'){try{periodDate=dateAt(periodRange({period:'week',date:selectedDate,timezone,weekStart:card._config?.week_start??card._config?.weekStart??1}).start,timezone);}catch{periodDate='';}}
   const provided=card._config?.energy_periods?.[period]?.[periodDate];
+  let loaded;try{const selection=totalsSelection(card,{period,date:selectedDate});if(card._energyTotals?.key===selection.identity&&card._energyTotals.connection===(card._hass?.connection??card._hass))loaded=card._energyTotals.result?.values;}catch{/* Invalid dates remain unavailable. */}
   return Object.fromEntries(Object.entries(ENERGY_COUNTERS).map(([key,lifetime])=>{
     let value=null;
     if(period==='lifetime')value=card._value(lifetime,'energy');
     else if(period==='day'&&selectedDate===today)value=card._value(key,'energy');
+    else if(loaded)value=loaded[key];
     else if(provided&&typeof provided==='object')value=numeric(provided[key]);
+    if(period==='lifetime'&&value===null&&loaded)value=loaded[key];
     return [key,value!==null&&Number.isFinite(value)&&value>=0?value:null];
   }));
 }
@@ -376,7 +379,7 @@ export function dashboardEmbedTargets(config={}) {
   (config.views??[]).forEach((view,index)=>{result.push({key:`view:${index}`,kind:'view',index,label:view.title??view.path??`Page ${index+1}`});visit(view.cards,['views',index,'cards'],view.title??view.path??'Page');(view.sections??[]).forEach((section,s)=>visit(section.cards,['views',index,'sections',s,'cards'],view.title??view.path??'Page'));});
   return result;
 }
-export function embedDashboardCard(original,targetKey,card,name='Solar') {
+export function embedDashboardCard(original,targetKey,card,name='Solar',{replaceExisting=false}={}) {
   if(!original||typeof original!=='object'||!Array.isArray(original.views)||original.strategy)throw new Error('Choose an editable dashboard.');
   const config=JSON.parse(JSON.stringify(original)),copy=JSON.parse(JSON.stringify(card));
   if(copy.type!=='custom:sigen-hybrid-card')throw new Error('Invalid Sigenergy TC card.');
@@ -389,6 +392,7 @@ export function embedDashboardCard(original,targetKey,card,name='Solar') {
   const target=dashboardEmbedTargets(config).find(t=>t.key===targetKey);if(!target)throw new Error('The destination changed. Choose it again.');
   copy.embedded=true;
   if(target.kind==='shell'){
+    if(target.replaces&&replaceExisting!==true)throw new Error('Confirm replacement of the existing card in this menu.');
     let shell=config;for(const key of target.path)shell=shell[key];copy.embed_mode='shell';shell.pages[target.page].card=copy;return {config,path:config.views[target.path[1]].path,shell:true};
   }
   const view=config.views[target.index];copy.embed_mode='card';
@@ -478,19 +482,23 @@ export function installNavigation(Card) {
           const targets=dashboardEmbedTargets(before).filter(t=>t.kind!=='shell'||customElements.get('taba7-dashboard-shell')?.supportsEmbeddedCards===true);
           output.textContent='';destinations.innerHTML=`<label class="settings-field"><span>Destination</span><select data-embed-target><option value="new">New Home Assistant page</option>${targets.map(t=>`<option value="${escape(t.key)}">${escape(t.kind==='shell'?'Custom menu · '+t.label:'Existing page · '+t.label)}</option>`).join('')}</select></label><label class="settings-field" data-embed-name><span>Page name</span><input value="Solar" maxlength="60"></label><p class="settings-note" data-embed-summary>A new page will contain the selected Sigenergy TC card or dashboard.</p><button type="button" class="settings-save" data-embed-apply>Add Sigenergy TC</button>`;
           const target=destinations.querySelector('[data-embed-target]'),name=destinations.querySelector('[data-embed-name]'),summary=destinations.querySelector('[data-embed-summary]'),apply=destinations.querySelector('[data-embed-apply]');
-          target.addEventListener('change',()=>{name.hidden=target.value!=='new';const selected=targets.find(t=>t.key===target.value);summary.textContent=selected?.kind==='shell'?`Sigenergy TC will open inside ${selected.label}. A backup of this dashboard will be saved first.`:target.value==='new'?'A new page will contain the selected Sigenergy TC card or dashboard.':'The card will be added alongside the existing content. A backup will be saved first.';});
+          const confirmation=document.createElement('label');confirmation.className='settings-check';confirmation.hidden=true;
+          confirmation.innerHTML='<input type="checkbox" data-embed-replace> Replace the existing card in this menu';summary.after(confirmation);
+          const replace=confirmation.querySelector('input');
+          target.addEventListener('change',()=>{name.hidden=target.value!=='new';const selected=targets.find(t=>t.key===target.value);replace.checked=false;confirmation.hidden=!selected?.replaces;apply.disabled=Boolean(selected?.replaces);summary.textContent=selected?.replaces?`The existing card in ${selected.label} will be replaced. Confirm below to continue. A backup will be saved first.`:selected?.kind==='shell'?`Sigenergy TC will open inside ${selected.label}. A backup of this dashboard will be saved first.`:target.value==='new'?'A new page will contain the selected Sigenergy TC card or dashboard.':'The card will be added alongside the existing content. A backup will be saved first.';});
+          replace.addEventListener('change',()=>{apply.disabled=Boolean(targets.find(t=>t.key===target.value)?.replaces)&&!replace.checked;});
           apply.addEventListener('click',async()=>{
             apply.disabled=true;output.textContent='Adding dashboard…';
             try{
               const current=await this._hass.callWS({type:'lovelace/config',url_path:path});if(JSON.stringify(current)!==JSON.stringify(before))throw new Error('The dashboard changed. Choose the destination again.');
               const card=presetCardConfiguration(this._config,host.querySelector('[data-embed-content]').value);
-              const prepared=embedDashboardCard(before,target.value,card,name.querySelector('input').value);
+              const prepared=embedDashboardCard(before,target.value,card,name.querySelector('input').value,{replaceExisting:replace.checked});
               const stored=await this._hass.callWS({type:'frontend/get_user_data',key:'sigen_hybrid_dashboard_backups'}),backups=Array.isArray(stored?.value)?stored.value:[];
               await this._hass.callWS({type:'frontend/set_user_data',key:'sigen_hybrid_dashboard_backups',value:[{at:new Date().toISOString(),dashboard:path,before,after:prepared.config},...backups].slice(0,5)});
               await this._hass.callWS({type:'lovelace/config/save',url_path:path,config:prepared.config});
               const after=await this._hass.callWS({type:'lovelace/config',url_path:path});if(JSON.stringify(after)!==JSON.stringify(prepared.config))throw new Error('Dashboard verification failed. A backup is retained.');
               output.innerHTML=`Added. <a href="/${escape(path)}/${escape(prepared.path??'0')}">Open dashboard</a>`;
-            }catch(error){output.textContent=error.message??'Could not add the dashboard.';apply.disabled=false;}
+            }catch(error){output.textContent=error.message??'Could not add the dashboard.';apply.disabled=Boolean(targets.find(t=>t.key===target.value)?.replaces)&&!replace.checked;}
           });
         }catch(error){output.textContent=error.message??'Could not load this dashboard.';}
       });
@@ -600,15 +608,47 @@ export function installNavigation(Card) {
     return `<div class="chart-catalog" data-chart-catalog-key="${charts.map(([kind])=>kind).join(',')}"><div class="chart-toolbar-global" aria-label="All charts date range"><span>All charts</span><button type="button" data-charts-step="-1" aria-label="Previous chart period">‹</button><input type="date" data-charts-date aria-label="All charts date" value="${escape(selected.date)}" max="${today}"><button type="button" data-charts-step="1" aria-label="Next chart period">›</button><select data-charts-period aria-label="All charts period">${[['day','Day'],['week','Week'],['month','Month'],['year','Year'],['lifetime','Lifetime']].map(([value,label])=>`<option value="${value}"${value===selected.period?' selected':''}>${label}</option>`).join('')}</select></div><nav class="chart-category-jumps" aria-label="Chart categories">${categories.map(({title,index})=>`<button type="button" data-chart-jump="${index}">${title}</button>`).join('')}<button type="button" class="chart-customize" data-detail="chart_settings">Customize charts</button></nav>${groups}</div>`;
   };
   Card.prototype._pvStringsChart=function(){return solarStringSeries({inventory:this._config?.devices,entities:this._entities}).length>=2?'<section class="panel"><h2>PV strings</h2><sigen-history-chart data-chart="strings"></sigen-history-chart></section>':'';};
-  Card.prototype._statisticsCard=function(){const selection=this._statsSelection??{period:'day',date:dateAt(this._now(),this._config.timezone??this._hass?.config?.time_zone??'UTC')},values=statisticsValues(this,selection.period,selection.date),proxy=Object.create(this),card=this;proxy._value=(key,kind)=>kind==='energy'&&Object.hasOwn(values,key)?values[key]:card._value(key,kind);return proxy;};
+  Card.prototype._statisticsCard=function(){const selection=this._statsSelection??{period:'day',date:dateAt(this._now(),this._config.timezone??this._hass?.config?.time_zone??'UTC')},values=statisticsValues(this,selection.period,selection.date),proxy=Object.create(this),card=this;if((selection.period==='lifetime'||selection.period==='day'&&selection.date===dateAt(this._now(),this._config.timezone??this._hass?.config?.time_zone??'UTC'))&&this._state?.(selection.period==='lifetime'?'home_lifetime':'home_today')?.attributes?.data_source==='modbus')separateHome(values,this._entities);proxy._value=(key,kind)=>kind==='energy'&&Object.hasOwn(values,key)?values[key]:card._value(key,kind);return proxy;};
   Card.prototype._statistics=function(){
     const today=dateAt(this._now(),this._config.timezone??this._hass?.config?.time_zone??'UTC'),selected=this._statsSelection??{period:'day',date:today},labels={day:'Day',week:'Week',month:'Month',year:'Year',lifetime:'Lifetime'};
     const toolbar=`<div class="detail-toolbar"><button type="button" class="detail-icon" data-statistics-step="-1" aria-label="Previous energy period"${selected.period==='lifetime'?' disabled':''}>‹</button><input type="date" data-statistics-date aria-label="Energy statistics date" value="${escape(selected.date)}" max="${today}"${selected.period==='lifetime'?' disabled':''}><button type="button" class="detail-icon" data-statistics-step="1" aria-label="Next energy period"${selected.period==='lifetime'||selected.date>=today?' disabled':''}>›</button><select data-statistics-period aria-label="Energy statistics period">${Object.entries(labels).map(([value,label])=>`<option value="${value}"${selected.period===value?' selected':''}>${label}</option>`).join('')}</select></div>`;
-    let body=originalStatistics.call(this._statisticsCard()).replace('Today · kWh',`${labels[selected.period]} · kWh`).replace('<svg class="statistics"',toolbar+'<svg class="statistics"');
+    let body=originalStatistics.call(this._statisticsCard()).replace('<h2>Energy statistics</h2>','<h2 data-detail="statistics" role="button" tabindex="0" aria-label="Open Energy statistics">Energy statistics</h2>').replace('Today · kWh',`${labels[selected.period]} · kWh`).replace('<svg class="statistics"',toolbar+'<svg class="statistics"');
     const unavailable=Object.values(statisticsValues(this,selected.period,selected.date)).every(value=>value===null);
-    if(unavailable)body=body.replace('</section>','<p class="detail-empty">Energy totals unavailable for this period</p></section>');
+    if(unavailable)body=body.replace('</section>',`<p class="detail-empty" role="status">${this._energyTotals?.status==='loading'?'Loading recorded energy totals…':'Energy totals unavailable for this period'}</p></section>`);
     else if(!body.includes('<linearGradient')&&Object.values(statisticsValues(this,selected.period,selected.date)).some(value=>value>0))body=body.replace('</section>','<p class="detail-empty">Flow breakdown unavailable</p></section>');
+    const result=this._energyTotals?.key===totalsSelection(this,selected).identity?this._energyTotals.result:null;if(result?.from&&result.from>totalsSelection(this,selected).start)body=body.replace('</section>',`<p class="detail-empty">Recorded from ${escape(dateAt(result.from,this._config.timezone??this._hass?.config?.time_zone??'UTC'))}</p></section>`);
     return body;
+  };
+  Card.prototype._loadEnergyTotals=function(root=this.shadowRoot){
+    if(!root?.querySelector?.('[data-statistics-period]')||typeof this._hass?.callWS!=='function')return;
+    const selection=totalsSelection(this),values=statisticsValues(this,selection.period,selection.date);
+    if(selection.period==='day'&&selection.date===selection.today)return;
+    if(selection.period==='lifetime'&&['solar_today','home_today','battery_charge_today','battery_discharge_today','grid_import_today','grid_export_today'].every(key=>values[key]!==null))return;
+    const connection=this._hass.connection??this._hass;
+    if(this._energyTotals?.key===selection.identity&&this._energyTotals.connection===connection&&(this._energyTotals.status==='loading'||this._energyTotals.expires>Date.now()))return this._energyTotals.pending;
+    const state={key:selection.identity,connection,status:'loading'};this._energyTotals=state;
+    const refresh=()=>{for(const surface of [this.shadowRoot,this._detailDialog].filter(Boolean)){const panel=surface.querySelector?.('[data-statistics-period]')?.closest('.panel');if(panel){const top=surface.scrollTop;panel.outerHTML=this._statistics();surface.scrollTop=top;this._bindSankeyRoutes(surface);if(surface===this._detailDialog){const grid=surface.querySelector('.detail-total-grid');if(grid)grid.innerHTML=totals(this._statisticsCard());}}}};
+    refresh();
+    state.pending=loadEnergyTotals(this,selection).then(result=>{
+      if(this._energyTotals!==state||totalsSelection(this).identity!==selection.identity||(this._hass.connection??this._hass)!==connection)return;
+      state.result=result;state.status='ready';state.expires=Date.now()+(result.source==='unavailable'?60000:selection.end>selection.now||selection.period==='lifetime'?900000:86400000);refresh();
+    }).catch(()=>{if(this._energyTotals===state){state.status='ready';state.expires=Date.now()+60000;refresh();}});
+    return state.pending;
+  };
+  Card.prototype._loadSummaryEnergyTotals=function(root=this.shadowRoot){
+    if(!root?.querySelector?.('.widget-energy_produced')||typeof this._hass?.callWS!=='function')return;
+    this._summaryEnergyTotals??=new Map();
+    for(const period of ['month','year','lifetime']){
+      if(period==='lifetime'&&this._value('solar_lifetime','energy')!==null)continue;
+      const selection=totalsSelection(this,{period,date:dateAt(this._now(),this._config.timezone??this._hass?.config?.time_zone??'UTC')}),previous=this._summaryEnergyTotals.get(period),connection=this._hass.connection??this._hass;
+      if(previous?.key===selection.identity&&previous.connection===connection&&(previous.pending||previous.expires>Date.now()))continue;
+      const state={key:selection.identity,connection,pending:true};this._summaryEnergyTotals.set(period,state);
+      loadEnergyTotals(this,selection).then(result=>{
+        if(this._summaryEnergyTotals.get(period)!==state||totalsSelection(this,{period,date:dateAt(this._now(),selection.timezone)}).identity!==selection.identity||(this._hass.connection??this._hass)!==connection)return;
+        state.pending=false;state.result=result;state.expires=Date.now()+(result.source==='unavailable'?60000:900000);
+        for(const surface of [this.shadowRoot,this._detailDialog].filter(Boolean)){const widget=surface.querySelector?.('.widget-energy_produced');if(widget)widget.outerHTML=renderSummaryWidget('energy_produced',this._detailContext());}
+      });
+    }
   };
   for(const [method,kind] of [['_power','power'],['_singlePower',null],['_priceChart','price']]){
     const original=Card.prototype[method];
@@ -675,7 +715,7 @@ export function installNavigation(Card) {
     if(!this._overviewModeBound){this._overviewModeBound=true;this.shadowRoot.addEventListener?.('change',event=>{if(event.target?.matches?.('[data-overview-mode]'))this._chooseOverviewMode(event.target);},true);}
     if(this._dialogOpen){this._refreshDetailReadings?.();return;}
     this._upgradeCharts();
-    this._bindSankeyRoutes(this.shadowRoot);
+    this._bindSankeyRoutes(this.shadowRoot);this._loadEnergyTotals();this._loadSummaryEnergyTotals();
     const panels=this.shadowRoot.querySelectorAll?.('main .panel')??[];
     for(const panel of panels){const heading=panel.querySelector('h2');if(!heading||panel.hasAttribute('data-card-detail'))continue;const route=/statistics/i.test(heading.textContent)?'statistics':/forecast/i.test(heading.textContent)?'forecast':/energy today/i.test(heading.textContent)?'energy':/tariff/i.test(heading.textContent)?'tariffs':/panel optimizers/i.test(heading.textContent)?'strings':null;if(route){panel.dataset.detail=route;panel.dataset.cardDetail=route;heading.dataset.detail=route;heading.setAttribute('role','button');heading.setAttribute('tabindex','0');heading.setAttribute('aria-label',`Open ${heading.textContent}`);}}
   };
@@ -704,6 +744,7 @@ export function installNavigation(Card) {
       const kind=chart.dataset.chart??'power';
       chart.data=refreshedChartData(chart.data,this._chartData(kind,chart.dataset.id),kind);
     }
+    if(current.route==='statistics')this._loadEnergyTotals(this._detailDialog);
     if(current.route==='connections'){const body=this._detailDialog.querySelector('.detail-body');if(body)body.innerHTML=this._detailModel('connections').body;}
     if(current.route==='search')this._updateSearchResults();
   };
@@ -764,7 +805,8 @@ export function installNavigation(Card) {
     let options={};try{options=JSON.parse(localStorage.getItem(`sigen-hybrid:interface:${this._config.config_entry??this._config.title??'default'}`)??'{}');}catch{}
     options=mergeInterfacePreferences(options,this._sharedInterfaceOptions);
     const forecastConfiguration=this._forecastConfiguration,ownerConfiguration=this._ownerConfiguration,plantConfiguration=this._plantConfiguration;
-    return {id,forecastConfiguration,ownerConfiguration,plantConfiguration,strategyOperation:this._strategyOperation,connections:this._connectionOverview?.(),entities:this._entities,optimizers:this._config.optimizers??[],inventory:this._deviceInventory?.()??this._config.devices??[],history:this._history,now:this._now(),timezone:this._config.timezone??this._hass?.config?.time_zone??'UTC',currency:this._hass?.config?.currency??this._config.currency,haLocale:this._hass?.locale,haUnitSystem:this._hass?.config?.unit_system,haDarkMode:this._hass?.themes?.darkMode,night:this._night(),config:this._config,interfaceOptions:options,alertFilters:this._alertFilters??{},chargerRecordFilters:this._chargerRecordFilters??{},controlPermission:this._config.cloud_paused!==true&&this._state('control_status')?.attributes?.live_writes_locked===false&&this._state('control_status')?.attributes?.control_api_version===1&&this._state('control_status')?.attributes?.config_entry_id===this._config.config_entry,capabilities:this._state('control_status')?.attributes?.capabilities??{},state:key=>this._entities[key]?typeof this._state==='function'?this._state(key):this._hass?.states[this._entities[key]]:this._hass?.states[key],rawState:key=>this._hass?.states[this._entities[key]??key],value:(key,quantity='power')=>this._entities[key]?this._value(key,quantity):null,entity:key=>this._entities[key]??key};
+    const energyPeriods={...this._config.energy_periods};for(const [period,state] of this._summaryEnergyTotals??[]){const selection=totalsSelection(this,{period,date:dateAt(this._now(),this._config.timezone??this._hass?.config?.time_zone??'UTC')});if(state.key===selection.identity&&state.connection===(this._hass.connection??this._hass)&&state.result)energyPeriods[period]={...energyPeriods[period],[period==='lifetime'?selection.date:dateAt(selection.start,selection.timezone)]:state.result.values};}
+    return {id,forecastConfiguration,ownerConfiguration,plantConfiguration,strategyOperation:this._strategyOperation,connections:this._connectionOverview?.(),entities:this._entities,optimizers:this._config.optimizers??[],inventory:this._deviceInventory?.()??this._config.devices??[],history:this._history,now:this._now(),timezone:this._config.timezone??this._hass?.config?.time_zone??'UTC',currency:this._hass?.config?.currency??this._config.currency,haLocale:this._hass?.locale,haUnitSystem:this._hass?.config?.unit_system,haDarkMode:this._hass?.themes?.darkMode,night:this._night(),config:{...this._config,energy_periods:energyPeriods},interfaceOptions:options,alertFilters:this._alertFilters??{},chargerRecordFilters:this._chargerRecordFilters??{},controlPermission:this._config.cloud_paused!==true&&this._state('control_status')?.attributes?.live_writes_locked===false&&this._state('control_status')?.attributes?.control_api_version===1&&this._state('control_status')?.attributes?.config_entry_id===this._config.config_entry,capabilities:this._state('control_status')?.attributes?.capabilities??{},state:key=>this._entities[key]?typeof this._state==='function'?this._state(key):this._hass?.states[this._entities[key]]:this._hass?.states[key],rawState:key=>this._hass?.states[this._entities[key]??key],value:(key,quantity='power')=>this._entities[key]?this._value(key,quantity):null,entity:key=>this._entities[key]??key};
   };
   Card.prototype._loadForecastConfiguration=async function(){
     const entry=this._config.config_entry;if(!entry||this._forecastConfigurationLoading)return;
@@ -854,7 +896,7 @@ export function installNavigation(Card) {
     this._detailDialog.setAttribute('aria-labelledby','sigen-detail-heading');
     this._detailDialog.innerHTML=`<header class="detail-header"><button type="button" class="detail-icon" data-detail-back aria-label="Back">‹</button><div class="detail-heading"><h2 id="sigen-detail-heading">${escape(model.title)}</h2>${model.subtitle?`<p>${escape(model.subtitle)}</p>`:''}</div><button type="button" class="detail-icon" data-detail-close aria-label="Close details">×</button></header><div class="detail-body">${model.body??''}</div><output class="detail-save-notice" hidden aria-live="polite"></output>`;
     this._detailDialog.querySelectorAll('form').forEach(form=>{form.addEventListener('input',()=>{this._detailDirty=true;});form.addEventListener('change',()=>{this._detailDirty=true;});form.addEventListener('submit',event=>{event.preventDefault();form.hasAttribute('data-native-owner-form')?this._saveNativeOwnerSetting(form):this._saveDetail();});});
-    this._detailDialog.scrollTop=0;this._detailDialog.querySelector('[data-detail-back]').focus();this._upgradeCharts(this._detailDialog);this._bindSankeyRoutes(this._detailDialog);
+    this._detailDialog.scrollTop=0;this._detailDialog.querySelector('[data-detail-back]').focus();this._upgradeCharts(this._detailDialog);this._bindSankeyRoutes(this._detailDialog);this._loadEnergyTotals(this._detailDialog);this._loadSummaryEnergyTotals(this._detailDialog);
     this._bindDisplayForm();this._bindDashboardInstaller();this._bindOptionsForm();
     bindNativeStrategies(this);
     for(const form of this._detailDialog.querySelectorAll('[data-native-owner-form]'))bindOwnerSettingForm(form);

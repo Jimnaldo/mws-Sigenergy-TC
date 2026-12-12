@@ -16,7 +16,8 @@ from .registers import ENERGY_REGISTERS, READ_REGISTERS, WRITE_REGISTERS, option
 
 
 class ModbusTransport:
-    def __init__(self, client: Any, *, plant_id: int = 247, request_interval: float = 1.0, read_only: bool = False, charger_units=None):
+    def __init__(self, client: Any, *, plant_id: int = 247, request_interval: float = 1.0, read_only: bool = False,
+                 charger_units=None, inverter_unit=None):
         if plant_id != 247:
             raise ValueError("Sigenergy plant registers require unit 247")
         if request_interval < 1:
@@ -29,11 +30,14 @@ class ModbusTransport:
         self._lock = asyncio.Lock()
         self._last_request = float("-inf")
         self.charger_units = charger_units or {}
+        # Read-only monitoring unit; never used for writes or identity checks.
+        self.inverter_unit = inverter_unit if type(inverter_unit) is int and 1 <= inverter_unit <= 246 else None
         self._priority = ContextVar(f"modbus_command_{id(self)}", default=False)
         self._command_waiters = 0
         self._condition = asyncio.Condition()
         self._busy = False
         self.clock, self.sleep = time.monotonic, asyncio.sleep
+        self._connect_retry_at = float("-inf")
 
     @asynccontextmanager
     async def command(self):
@@ -81,6 +85,12 @@ class ModbusTransport:
             self.trace["last_request_at"] = datetime.now(timezone.utc).isoformat()
             # Pin a pymodbus version and use its documented device_id argument.
             try:
+                if not writing and getattr(self.client, "connected", True) is False:
+                    if self.clock() < self._connect_retry_at:
+                        raise TransportError("Modbus reconnect is waiting for the next polling cycle")
+                    self._connect_retry_at = self.clock() + 15
+                    if not await self.client.connect():
+                        raise TransportError("Modbus connection could not be established")
                 result = await method(device_id=device_id, **kwargs)
                 if result.isError():
                     raise TransportError("Device rejected the Modbus request")
@@ -89,8 +99,9 @@ class ModbusTransport:
             except TransportError:
                 self.trace["errors"] += 1
                 raise
-            except Exception:
+            except Exception as error:
                 self.trace["errors"] += 1
+                self.trace["last_error_type"] = type(error).__name__
                 # Never include response bodies, hosts or client repr in diagnostics.
                 raise TransportError("Modbus request failed; inspect current state before retrying") from None
 
@@ -148,6 +159,38 @@ class ModbusTransport:
                 values[key] = reg.decode(response.registers[offset:offset + reg.count])
                 offset += reg.count
         return values
+
+    async def detail_readings(self):
+        """Optional monitoring blocks; each fails independently and is never retried."""
+        from .registers import DETAIL_BLOCKS, alarm_summary
+
+        units = {"plant": self.plant_id, "inverter": self.inverter_unit, **self.charger_units}
+        values = {}
+        for device, address, fields in DETAIL_BLOCKS:
+            unit = units.get(device)
+            if unit is None:
+                continue
+            count = sum(reg.count for _, reg in fields)
+            try:
+                response = await self._call(self.client.read_input_registers, _device_id=unit, address=address, count=count)
+                if len(response.registers) != count:
+                    raise ValueError("Unexpected detail response length")
+                offset = 0
+                for key, reg in fields:
+                    words = response.registers[offset:offset + reg.count]
+                    offset += reg.count
+                    if key is None or all(word == 65535 for word in words) or reg.signed and words == [32767] * reg.count:
+                        continue  # device's unavailable marker is not a measurement
+                    values[key] = reg.decode(words)
+            except (TransportError, ValueError, TypeError, AttributeError):
+                continue
+        for string in ("pv1", "pv2"):
+            voltage, current = values.get(f"{string}_voltage"), values.get(f"{string}_current")
+            if voltage is not None and current is not None:
+                values[f"{string}_power"] = round(voltage * current / 1000, 3)
+        if "dc_session_duration" in values:
+            values["dc_session_duration"] = round(values["dc_session_duration"] / 60, 1)
+        return {**values, **alarm_summary(values)}
 
     async def charger_readings(self):
         from .chargers import AC_STATES, CHARGER_REGISTERS, DC_STATES
@@ -217,6 +260,7 @@ class ModbusTransport:
         self.trace["snapshots"] += 1
         energy = {} if essential_only else await self.energy_readings()
         chargers = {} if essential_only else await self.charger_readings()
+        details = {} if essential_only else await self.detail_readings()
         self.trace["last_cycle_seconds"] = round(time.monotonic() - started, 3)
         return Snapshot(
             observed_at=observed_at,
@@ -239,6 +283,7 @@ class ModbusTransport:
             total_load_kw=values["total_load_kw"],
             energy=energy,
             chargers=chargers,
+            details=details,
         )
 
     async def energy_readings(self):

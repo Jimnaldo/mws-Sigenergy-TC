@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 import voluptuous as vol
 
+from custom_components.sigen_hybrid.const import CLOUD_REGIONS
 from custom_components.sigen_hybrid.core.errors import AuthenticationError, CloudLoginFailure, TransportError
 
 
@@ -19,12 +20,11 @@ def flow_fixture(login):
         for node in flow.body
         if isinstance(node, ast.AsyncFunctionDef) and node.name in {"async_step_reauth", "async_step_reauth_confirm"}
     ]
-    credentials = next(
-        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "cloud_credentials"
-    )
+    helpers = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in {"cloud_credentials", "cloud_region_selector"}]
     wrapper = ast.ClassDef(name="ReauthFlow", bases=[], keywords=[], body=methods, decorator_list=[], type_params=[])
     scope = {
         "vol": vol,
+        "CLOUD_REGIONS": CLOUD_REGIONS,
         "async_cloud_login": login,
         "CloudLoginFailure": CloudLoginFailure,
         "AuthenticationError": AuthenticationError,
@@ -33,11 +33,13 @@ def flow_fixture(login):
             TextSelector=lambda config: str,
             TextSelectorConfig=lambda **kwargs: kwargs,
             TextSelectorType=SimpleNamespace(PASSWORD="password"),
+            SelectSelectorConfig=lambda **kwargs: kwargs,
+            SelectSelector=lambda config: vol.In([option["value"] for option in config["options"]]),
         ),
     }
     exec(
         compile(
-            ast.fix_missing_locations(ast.Module(body=[credentials, wrapper], type_ignores=[])),
+            ast.fix_missing_locations(ast.Module(body=[*helpers, wrapper], type_ignores=[])),
             "config_flow.py",
             "exec",
         ),
@@ -118,7 +120,7 @@ async def test_reauth_form_never_prefills_the_stored_password():
     flow, entry = flow_fixture(None)
     result = await flow.async_step_reauth({})
     assert result["step_id"] == "reauth_confirm"
-    key = next(iter(result["data_schema"].schema))
+    key = next(key for key in result["data_schema"].schema if str(key) == "password")
     assert key.default is vol.UNDEFINED
     assert "old-fixture-password" not in str(result)
 
@@ -127,3 +129,35 @@ async def test_removed_cloud_account_aborts_without_a_login_request():
     flow, entry = flow_fixture(None)
     entry.options = {}
     assert await flow.async_step_reauth_confirm() == {"type": "abort", "reason": "cloud_not_configured"}
+
+
+@pytest.mark.parametrize("region", ["aus", "eu", "us", "apac", "cn"])
+async def test_reauth_keeps_the_existing_region_unless_explicitly_changed(region):
+    calls = []
+
+    async def login(hass, credentials, **kwargs):
+        calls.append(credentials)
+        return "42"
+
+    flow, entry = flow_fixture(login)
+    entry.options["cloud"]["region"] = region
+    form = await flow.async_step_reauth_confirm()
+    key = next(key for key in form["data_schema"].schema if str(key) == "region")
+    assert key.default() == region
+    result = await flow.async_step_reauth_confirm({"password": "synthetic"})
+    assert result["options"]["cloud"]["region"] == calls[-1]["region"] == region
+    result = await flow.async_step_reauth_confirm({"password": "synthetic", "region": "aus"})
+    assert result["options"]["cloud"]["region"] == calls[-1]["region"] == "aus"
+    assert entry.options["cloud"]["region"] == region
+    assert result["target"].entry_id == "preserved-entry"
+
+
+async def test_region_change_in_reauth_cannot_retarget_a_different_plant():
+    async def login(*args, **kwargs):
+        return "other-plant"
+
+    flow, entry = flow_fixture(login)
+    before = copy.deepcopy(entry.options)
+    result = await flow.async_step_reauth_confirm({"password": "synthetic", "region": "aus"})
+    assert result["errors"] == {"base": "wrong_account"}
+    assert entry.options == before

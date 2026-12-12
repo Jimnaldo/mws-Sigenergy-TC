@@ -52,7 +52,7 @@
       },
       "wizard_cloud": {
         "title": "Optional cloud account",
-        "description": "Sign in with your mySigen account. Your plant is detected automatically. Credentials stay in Home Assistant storage. This optional app interface is unofficial; plant control is enabled separately.",
+        "description": "Sign in with your mySigen account. Your plant is detected automatically. Credentials stay in Home Assistant storage. This optional app interface is unofficial; plant control is enabled separately. Choose Australia / New Zealand (AU/NZ) for AU/NZ accounts; APAC uses a different server.",
         "data": {
           "enable": "Enable optional app-cloud reads",
           "region": "Region",
@@ -85,8 +85,9 @@
       },
       "reauth_confirm": {
         "title": "Reconnect mySigen Cloud",
-        "description": "Enter the password for your existing account. Your selected plant, entities and other settings are preserved.",
+        "description": "Enter the password for your existing account and check its region. AU/NZ accounts use Australia / New Zealand (AU/NZ), not APAC. The returned plant must match your existing plant; entities and other settings are preserved.",
         "data": {
+          "region": "Region",
           "password": "Password"
         }
       },
@@ -188,7 +189,7 @@
       },
       "cloud": {
         "title": "mySigen Cloud account",
-        "description": "Sign in with your mySigen account. Your plant is detected automatically. Credentials stay in Home Assistant storage. This optional app interface is unofficial; plant control is enabled separately.",
+        "description": "Sign in with your mySigen account. Your plant is detected automatically. Credentials stay in Home Assistant storage. This optional app interface is unofficial; plant control is enabled separately. Choose Australia / New Zealand (AU/NZ) for AU/NZ accounts; APAC uses a different server.",
         "data": {
           "region": "Region",
           "username": "mySigen username / email",

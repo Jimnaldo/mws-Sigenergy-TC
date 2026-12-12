@@ -12,6 +12,7 @@ from dataclasses import asdict
 from datetime import datetime
 from uuid import uuid4
 
+from .const import CLOUD_REGIONS
 from .core.control_providers import CloudControlSettings
 from .core.control_session import CloudControlSession
 from .core.control_telemetry import cloud_control_telemetry, validate_owner_station
@@ -177,7 +178,7 @@ class OwnerControls:
             raise CapabilityError("The cloud connection is not ready for owner control")
         if str(cloud.station_id) != self.station_id or str(cloud.client.station_id) != self.station_id:
             raise SafetyError("The active cloud plant does not match the selected plant")
-        if self.region not in ("eu", "us", "apac", "cn"):
+        if self.region not in CLOUD_REGIONS:
             raise SafetyError("A selected cloud region is required")
         identity = f"cloud:{self.region}:{self.station_id}"
         claims = self.runtime.hass.data.setdefault("sigen_hybrid", {}).setdefault("control_plants", {})

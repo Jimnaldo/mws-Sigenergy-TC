@@ -8,7 +8,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .cloud_client import async_create_cloud_client
-from .const import DOMAIN
+from .const import CLOUD_REGIONS, DOMAIN
 from .core.cloud import async_discover_station
 from .core.connections import enabled_connections
 from .core.errors import AuthenticationError, CloudLoginFailure, TransportError
@@ -41,6 +41,13 @@ def cloud_credentials(user_input, station_id):
         "unofficial_opt_in": user_input["unofficial_opt_in"],
         "station_id": station_id,
     }
+
+
+def cloud_region_selector():
+    """Show readable names while retaining stable provider region codes."""
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=[{"value": code, "label": label} for code, label in CLOUD_REGIONS.items()]
+    ))
 
 
 def number_box(low, high, *, step="any", unit=None):
@@ -143,7 +150,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not isinstance(password, str) or not password:
                 errors["base"] = "cloud_fields_required"
             else:
-                credentials = {**cloud, "password": password}
+                credentials = {**cloud, "password": password, "region": user_input.get("region", cloud.get("region", "eu"))}
                 try:
                     station = await async_cloud_login(self.hass, credentials, reauthenticate=True)
                     if station != str(cloud["station_id"]):
@@ -164,6 +171,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
             data_schema=vol.Schema(
                 {
+                    vol.Required("region", default=cloud.get("region", "eu")): cloud_region_selector(),
                     vol.Required("password"): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="off")
                     )
@@ -410,7 +418,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required("enable", default=True): bool,
-                    vol.Required("region", default="eu"): vol.In(["eu", "us", "apac", "cn"]),
+                    vol.Required("region", default="eu"): cloud_region_selector(),
                     vol.Optional("username", default=""): selector.TextSelector(
                         selector.TextSelectorConfig(autocomplete="off")
                     ),
@@ -838,7 +846,7 @@ class OptionsFlow(config_entries.OptionsFlow):
             errors=errors,
             data_schema=vol.Schema(
                 {
-                    vol.Required("region", default="eu"): vol.In(["eu", "us", "apac", "cn"]),
+                    vol.Required("region", default=self.config_entry.options.get("cloud", {}).get("region", "eu")): cloud_region_selector(),
                     vol.Required("username"): selector.TextSelector(selector.TextSelectorConfig(autocomplete="off")),
                     vol.Required("password"): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="off")

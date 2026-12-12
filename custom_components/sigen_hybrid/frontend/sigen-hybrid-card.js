@@ -1,4 +1,4 @@
-import { chargerStatus, overrideModel, renderOverride, STATUS_STYLE } from './sigen-hybrid-status.js?v=0.2.10';
+import { chargerStatus, overrideModel, renderOverride, STATUS_STYLE } from './sigen-hybrid-status.js?v=0.2.16';
 /* SPDX-License-Identifier: GPL-3.0-only
  * Sigenergy TC dashboard components. Third-party artwork attribution is
  * retained in sigen-hybrid-photo.js and THIRD_PARTY_NOTICES.md.
@@ -21,20 +21,20 @@ import { chargerStatus, overrideModel, renderOverride, STATUS_STYLE } from './si
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-import { installNavigation, CARD_PRESETS, CARD_CHART_CHOICES } from './sigen-hybrid-navigation.js?v=0.2.10';
-import { installHostFit } from './sigen-hybrid-fit.js?v=0.2.10';
-import { WIDGET_ROUTES } from './sigen-hybrid-widgets.js?v=0.2.10';
-import { renderPhotoScene, PHOTO_STYLE } from './sigen-hybrid-photo.js?v=0.2.10';
-import { renderTodayEnergy, renderBatteryLevel, renderChargerControls, renderMobilePower, OVERVIEW_STYLE } from './sigen-hybrid-overview.js?v=0.2.10';
-import { energySankey as buildEnergySankey } from './sigen-hybrid-sankey.js?v=0.2.10';
-import { renderHouseScene, HOUSE_STYLE } from './sigen-hybrid-house.js?v=0.2.10';
-import { renderDeviceOverview, DEVICE_STYLE } from './sigen-hybrid-devices.js?v=0.2.10';
-import { gridConnectionStatus, connectionIndicators, selectReadingState } from './sigen-hybrid-energy.js?v=0.2.10';
+import { installNavigation, CARD_PRESETS, CARD_CHART_CHOICES } from './sigen-hybrid-navigation.js?v=0.2.16';
+import { installHostFit } from './sigen-hybrid-fit.js?v=0.2.16';
+import { WIDGET_ROUTES } from './sigen-hybrid-widgets.js?v=0.2.16';
+import { renderPhotoScene, PHOTO_STYLE } from './sigen-hybrid-photo.js?v=0.2.16';
+import { renderTodayEnergy, renderBatteryLevel, renderChargerControls, renderMobilePower, OVERVIEW_STYLE } from './sigen-hybrid-overview.js?v=0.2.16';
+import { energySankey as buildEnergySankey } from './sigen-hybrid-sankey.js?v=0.2.16';
+import { renderHouseScene, HOUSE_STYLE } from './sigen-hybrid-house.js?v=0.2.16';
+import { renderDeviceOverview, DEVICE_STYLE } from './sigen-hybrid-devices.js?v=0.2.16';
+import { gridConnectionStatus, connectionIndicators, selectReadingState } from './sigen-hybrid-energy.js?v=0.2.16';
 export const MAIN_DISPLAYS = Object.freeze({ house: 'House', flow: 'Flow', photo: 'Photo house' });
 const COLORS = { solar: '#efc900', battery: '#26c9c8', grid: '#6694ff', home: '#a45bf0', ac: '#b46767', dc: '#d29420' };
 const LABELS = { solar: 'Solar', battery: 'Battery', grid: 'Grid', home: 'Home', ac: 'AC charger', dc: 'DC charger' };
 const VIEWS = ['overview', 'charts', 'house', 'flow', 'statistics', 'power', 'battery', 'solar', 'grid', 'forecast', 'tariff', 'controls', 'optimizers', 'solar_chart', 'load_chart', 'battery_chart', 'grid_chart', 'dc_chart', 'dc_voltage_chart', 'dc_current_chart', 'dc_soc_chart', 'dc_metrics_chart', ...WIDGET_ROUTES,...CARD_PRESETS.map(([key])=>key)];
-const KEYS = { ac_state: 'ac_state', dc_state: 'dc_state', ac_power: 'ac_power', dc_power: 'dc_power', pv_kw: 'solar_power', home_kw: 'home_power', grid_kw: 'grid_power', battery_kw: 'battery_power', soc: 'battery_soc', capacity_kwh: 'battery_capacity', native_mode: 'native_mode', grid_status: 'grid_status', control_status: 'control_status', cloud_mode: 'cloud_mode', cloud_status: 'cloud_status', modbus_status: 'modbus_status', forecast_status: 'forecast_status', forecast_today: 'forecast_today', forecast_tomorrow: 'forecast_tomorrow', export_permitted: 'export_permitted', solar_today: 'solar_today', home_today: 'home_today', battery_charge_today: 'battery_charge_today', battery_discharge_today: 'battery_discharge_today', grid_import_today: 'grid_import_today', grid_export_today: 'grid_export_today', ac_today: 'ac_today', dc_today: 'dc_today', dc_discharge_today: 'dc_discharge_today', solar_lifetime: 'solar_lifetime', home_lifetime: 'home_lifetime', battery_charge_lifetime: 'battery_charge_lifetime', battery_discharge_lifetime: 'battery_discharge_lifetime', grid_import_lifetime: 'grid_import_lifetime', grid_export_lifetime: 'grid_export_lifetime', ac_plant_lifetime: 'ac_plant_lifetime', dc_plant_lifetime: 'dc_plant_lifetime', dc_discharge_lifetime: 'dc_discharge_lifetime' };
+const KEYS = { ac_state: 'ac_state', dc_state: 'dc_state', ac_power: 'ac_power', dc_power: 'dc_power', pv_kw: 'solar_power', home_kw: 'home_power', grid_kw: 'grid_power', battery_kw: 'battery_power', soc: 'battery_soc', capacity_kwh: 'battery_capacity', native_mode: 'native_mode', grid_status: 'grid_status', control_status: 'control_status', cloud_mode: 'cloud_mode', cloud_status: 'cloud_status', modbus_status: 'modbus_status', forecast_status: 'forecast_status', forecast_today: 'forecast_today', forecast_tomorrow: 'forecast_tomorrow', export_permitted: 'export_permitted', solar_today: 'solar_today', home_today: 'home_today', battery_charge_today: 'battery_charge_today', battery_discharge_today: 'battery_discharge_today', grid_import_today: 'grid_import_today', grid_export_today: 'grid_export_today', ac_today: 'ac_today', dc_today: 'dc_today', dc_discharge_today: 'dc_discharge_today', solar_lifetime: 'solar_lifetime', home_lifetime: 'home_lifetime', battery_charge_lifetime: 'battery_charge_lifetime', battery_discharge_lifetime: 'battery_discharge_lifetime', grid_import_lifetime: 'grid_import_lifetime', grid_export_lifetime: 'grid_export_lifetime', ac_plant_lifetime: 'ac_plant_lifetime', dc_plant_lifetime: 'dc_plant_lifetime', dc_discharge_lifetime: 'dc_discharge_lifetime', pv1_voltage: 'pv1_voltage', pv1_current: 'pv1_current', pv1_power: 'pv1_power', pv2_voltage: 'pv2_voltage', pv2_current: 'pv2_current', pv2_power: 'pv2_power', inverter_temperature: 'inverter_temperature', battery_soh: 'battery_soh', battery_cell_temperature: 'battery_temperature', dc_vehicle_soc: 'dc_vehicle_soc', dc_session_energy: 'dc_session_energy', dc_session_duration: 'dc_session_duration' };
 const historyCache = new Map();
 const registryCache = new WeakMap();
 let sankeySerial = 0;

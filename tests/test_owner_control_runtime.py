@@ -61,6 +61,17 @@ async def test_service_job_returns_quickly_then_runs_controller_and_publishes_re
     await controls.close()
 
 
+@pytest.mark.parametrize("region", ["aus", "eu", "us", "apac", "cn"])
+async def test_cloud_control_binding_preserves_selected_region_identity_without_writes(region):
+    controls, coordinator, appliance, store, clock, notifications = runtime()
+    coordinator.entry.options["cloud"]["region"] = controls.region = region
+    session = await controls._bind()
+    assert session is not None
+    assert controls._claim[1] == f"cloud:{region}:42"
+    assert all(call[0] == "GET" for call in appliance.calls)
+    await controls.close()
+
+
 async def test_default_locked_runtime_never_queues_or_sends_a_request():
     controls, coordinator, appliance, store, clock, notifications = runtime(enabled=False)
     with pytest.raises(CapabilityError):

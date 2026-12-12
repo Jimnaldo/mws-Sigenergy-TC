@@ -5,7 +5,7 @@ Own integration source is licensed GPL-3.0-only. Compatible MIT and Apache-2.0 m
 | Source | Use | License notice |
 | --- | --- | --- |
 | [TypQxQ/Sigenergy-Local-Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus) | Narrow register definitions adapted into `core/registers.py`; upstream register source recorded at blob `b040b69320e5a07df351dc6233ab68aa76fe65df` | [MIT](licenses/TypQxQ-MIT.txt) |
-| [solidfox/sigenergy-cloud](https://github.com/solidfox/sigenergy-cloud) | Optional pinned `sigenergy-cloud==0.1.7` dependency; wrapper supplies opt-in, station checks and caching | [MIT](licenses/solidfox-MIT.txt) |
+| [solidfox/sigenergy-cloud](https://github.com/solidfox/sigenergy-cloud) | Optional pinned `sigenergy-cloud==0.1.8` dependency; wrapper supplies opt-in, station checks and caching | [MIT](licenses/solidfox-MIT.txt) |
 | [seud0nym/sigenergy2mqtt](https://github.com/seud0nym/sigenergy2mqtt) | Consulted for local control/register behavior; no daemon bundled | [MIT](licenses/seud0nym-MIT.txt) |
 | [kjmcfall/sigen-flow-card](https://github.com/kjmcfall/sigen-flow-card) | Sankey minimum node sizing and two-sided ribbon layout, adapted through the existing Home Energy card; original copyright also retained in the frontend module | [MIT](licenses/kjmcfall-MIT.txt) |
 | [jyavenard/sigenergy-flow-card](https://github.com/jyavenard/sigenergy-flow-card) | Photo house rendering and animation approach adapted into `custom_components/sigen_hybrid/frontend/sigen-hybrid-photo.js` from v54, commit [`86f82a214c7a46998db7e5a880f7799e8d54cde5`](https://github.com/jyavenard/sigenergy-flow-card/commit/86f82a214c7a46998db7e5a880f7799e8d54cde5); Copyright 2025-2026 Jean-Yves Avenard | [Apache-2.0](licenses/jyavenard-Apache-2.0.txt) |

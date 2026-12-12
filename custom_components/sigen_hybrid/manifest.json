@@ -16,7 +16,7 @@
   "issue_tracker": "https://github.com/mbsintegrations/HomeAssistant-Sigenergy-TC/issues",
   "requirements": [
     "pymodbus>=3.13.1",
-    "sigenergy-cloud==0.1.7"
+    "sigenergy-cloud==0.1.8"
   ],
-  "version": "0.2.10"
+  "version": "0.2.16"
 }

@@ -74,7 +74,7 @@ function periodSolar(ctx, period) {
   return null;
 }
 function produced(ctx) {
-  return frame('energy_produced', 'Energy Produced', `<div class="widget-metrics widget-three">${metric('Month', periodSolar(ctx, 'month'), 'kWh', 'solar')}${metric('Year', periodSolar(ctx, 'year'), 'kWh', 'solar')}${metric('Lifetime', energy(ctx, ['solar_lifetime', 'solar_energy_lifetime', 'total_pv_generation']), 'kWh', 'solar')}</div>${link('energy_produced', 'Energy statistics')}`);
+  return frame('energy_produced', 'Energy Produced', `<div class="widget-metrics widget-three">${metric('Month', periodSolar(ctx, 'month'), 'kWh', 'solar')}${metric('Year', periodSolar(ctx, 'year'), 'kWh', 'solar')}${metric('Lifetime', energy(ctx, ['solar_lifetime', 'solar_energy_lifetime', 'total_pv_generation']) ?? periodSolar(ctx, 'lifetime'), 'kWh', 'solar')}</div>${link('energy_produced', 'Energy statistics')}`);
 }
 
 const currency = value => ({ '€': 'EUR', '$': 'USD', '£': 'GBP' })[value] ?? (typeof value === 'string' && /^[A-Z]{3}$/.test(value) ? value : null);

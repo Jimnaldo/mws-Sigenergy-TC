@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 
+from ..const import CLOUD_REGIONS
 from . import native_settings
 from .errors import CapabilityError, ConfirmationError, SafetyError, TransportError
 from .models import validate_duration_minutes
@@ -83,7 +84,7 @@ class CloudControlSettings:
         if not station_id.isascii() or not station_id.isdecimal() or int(station_id) <= 0:
             raise ValueError("An explicitly selected cloud station is required")
         self.client, self.station_id = client, station_id
-        if region is not None and region not in ("eu", "us", "apac", "cn"):
+        if region is not None and region not in CLOUD_REGIONS:
             raise ValueError("Unknown cloud region")
         self.region = region
         self.native_modes, self.profiles = frozenset(native_modes), frozenset(profiles)
